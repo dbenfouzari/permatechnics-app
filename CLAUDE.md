@@ -6,6 +6,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a React + TypeScript + Vite application using functional programming patterns inspired by Rust and other FP languages. The project emphasizes type-safety and railway-oriented programming through custom utility types.
 
+## 📚 Documentation & External Libraries (CRITICAL)
+
+**When working with external libraries and tools, ALWAYS use Context7 MCP to access up-to-date documentation.**
+
+### Using Context7 MCP
+
+Claude Code has access to the Context7 MCP server which provides real-time documentation for external libraries. Use it systematically:
+
+1. **For shadcn/ui components**: Always fetch latest component documentation before implementing or modifying UI components
+2. **For Tailwind CSS**: Retrieve current class names, utilities, and best practices
+3. **For any external library**: Get up-to-date API references and usage examples
+
+### Workflow with Context7
+
+1. Use `mcp__context7__resolve-library-id` to find the Context7 library ID
+2. Use `mcp__context7__get-library-docs` to fetch relevant documentation
+3. Implement based on the most current documentation, not outdated knowledge
+
+### Examples of when to use Context7
+
+- Adding a new shadcn/ui component
+- Implementing Tailwind utility classes
+- Integrating third-party libraries (React Query, Zod, etc.)
+- Checking latest API changes or deprecations
+
+**❌ NEVER rely solely on cached knowledge for external libraries**
+**✅ ALWAYS fetch documentation through Context7 MCP**
+
 ## 🏛️ Architecture Principles (CRITICAL)
 
 **This project MUST follow Domain-Driven Design (DDD) and Clean Architecture principles at all costs. This is non-negotiable.**
