@@ -1,106 +1,353 @@
+# CLAUDE.md
 
-Default to using Bun instead of Node.js.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-- Use `bun <file>` instead of `node <file>` or `ts-node <file>`
-- Use `bun test` instead of `jest` or `vitest`
-- Use `bun build <file.html|file.ts|file.css>` instead of `webpack` or `esbuild`
-- Use `bun install` instead of `npm install` or `yarn install` or `pnpm install`
-- Use `bun run <script>` instead of `npm run <script>` or `yarn run <script>` or `pnpm run <script>`
-- Bun automatically loads .env, so don't use dotenv.
+## Project Overview
 
-## APIs
+This is a React + TypeScript + Vite application using functional programming patterns inspired by Rust and other FP languages. The project emphasizes type-safety and railway-oriented programming through custom utility types.
 
-- `Bun.serve()` supports WebSockets, HTTPS, and routes. Don't use `express`.
-- `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
-- `Bun.redis` for Redis. Don't use `ioredis`.
-- `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
-- `WebSocket` is built-in. Don't use `ws`.
-- Prefer `Bun.file` over `node:fs`'s readFile/writeFile
-- Bun.$`ls` instead of execa.
+## 🏛️ Architecture Principles (CRITICAL)
 
-## Testing
+**This project MUST follow Domain-Driven Design (DDD) and Clean Architecture principles at all costs. This is non-negotiable.**
 
-Use `bun test` to run tests.
+### Core Architectural Requirements
 
-```ts#index.test.ts
-import { test, expect } from "bun:test";
+1. **Domain-Driven Design (DDD)**
+   - Organize code around business domains and bounded contexts
+   - Use ubiquitous language from the domain in code
+   - Separate domain logic from infrastructure concerns
+   - Domain entities should be pure and framework-agnostic
 
-test("hello world", () => {
-  expect(1).toBe(1);
+2. **Clean Architecture Layers**
+   - **Domain Layer** (innermost): Entities, Value Objects, Domain Services
+     - No dependencies on outer layers
+     - Pure business logic only
+     - Framework-agnostic
+   - **Application Layer**: Use Cases, Application Services
+     - Orchestrates domain logic
+     - Defines interfaces (ports) for infrastructure
+     - No framework dependencies
+   - **Infrastructure Layer**: Implementations of ports, external services
+     - API clients, database repositories, external services
+     - Framework-specific code lives here
+   - **Presentation Layer** (outermost): UI components, controllers
+     - React components, state management
+     - Depends on application layer through interfaces
+
+3. **Dependency Inversion Principle (CRITICAL)**
+   - **Always depend on abstractions, never on concretions**
+   - Define interfaces/ports in the application layer
+   - Implement adapters in the infrastructure layer
+   - Use dependency injection to wire implementations
+   - Example:
+     ```typescript
+     // ✅ CORRECT: Application layer defines interface
+     export interface UserRepository {
+       findById(id: string): Promise<Option.Option<User>>;
+     }
+
+     // ✅ CORRECT: Infrastructure implements interface
+     export class HttpUserRepository implements UserRepository {
+       async findById(id: string): Promise<Option.Option<User>> {
+         // HTTP implementation
+       }
+     }
+
+     // ❌ WRONG: Direct dependency on concrete implementation
+     import { HttpUserRepository } from '@/infrastructure';
+     ```
+
+4. **Dependency Injection**
+   - Use constructor injection or functional dependency injection
+   - Never instantiate dependencies inside use cases or domain logic
+   - Provide dependencies from the composition root
+   - Keep dependencies explicit in function signatures
+
+### Directory Structure Guidelines
+
+```
+src/
+├── domain/              # Pure business logic (no framework deps)
+│   ├── entities/        # Domain entities
+│   ├── value-objects/   # Immutable value objects
+│   └── services/        # Domain services
+├── application/         # Use cases & ports
+│   ├── use-cases/       # Application use cases
+│   └── ports/           # Interfaces for infrastructure
+├── infrastructure/      # External dependencies & adapters
+│   ├── http/            # HTTP clients, API adapters
+│   ├── repositories/    # Data persistence implementations
+│   └── services/        # Third-party service integrations
+├── presentation/        # UI layer
+│   ├── components/      # React components
+│   ├── pages/           # Page components
+│   └── hooks/           # React hooks
+└── libs/                # Shared utilities (like std)
+```
+
+### When Implementing New Features
+
+1. **Start with the domain**: Define entities and business rules first
+2. **Define use cases**: What are the application operations?
+3. **Identify ports**: What external dependencies do you need? Define interfaces
+4. **Implement adapters**: Create concrete implementations of ports
+5. **Wire in presentation**: Connect UI to use cases through dependency injection
+6. **NEVER bypass layers**: UI should never directly access infrastructure
+
+### Red Flags to Avoid
+
+❌ Components directly calling HTTP APIs
+❌ Business logic in React components
+❌ Domain entities depending on framework code
+❌ Use cases instantiating their own dependencies
+❌ Infrastructure code in the application layer
+❌ Mixing concerns across layers
+
+## 🧪 Test-Driven Development (TDD) - MANDATORY
+
+**This project follows Test-Driven Development practices. Writing tests first is the expected workflow.**
+
+### TDD Workflow
+
+The standard development cycle for this project is:
+
+1. **User specifies tests** - Requirements are expressed as test cases
+2. **Write failing tests** - Implement the tests (they should fail initially)
+3. **Run tests** - Verify tests fail for the right reasons
+4. **Implement minimum code** - Write just enough code to make tests pass
+5. **Run tests again** - Verify tests now pass
+6. **Refactor** - Improve code quality while keeping tests green
+7. **Repeat** - Move to next test case
+
+### Testing Principles
+
+- **Red → Green → Refactor**: Always follow this cycle
+- **Write the minimum**: Only implement what's needed to pass the current test
+- **Test behavior, not implementation**: Focus on what the code does, not how
+- **Test at the right layer**:
+  - Domain logic → Pure unit tests
+  - Use cases → Test with mock ports
+  - Infrastructure → Integration tests (when necessary)
+  - Components → Test user interactions and rendering
+
+### Test Organization
+
+```
+src/
+├── domain/
+│   ├── entities/
+│   │   ├── User.ts
+│   │   └── User.test.ts        # Unit tests for domain entities
+│   └── services/
+│       ├── UserService.ts
+│       └── UserService.test.ts
+├── application/
+│   └── use-cases/
+│       ├── CreateUser.ts
+│       └── CreateUser.test.ts  # Use case tests with mocked ports
+└── infrastructure/
+    └── repositories/
+        ├── HttpUserRepository.ts
+        └── HttpUserRepository.test.ts  # Integration tests
+```
+
+### Testing with Result and Option
+
+Since this project uses `Result` and `Option` types, tests should verify:
+
+```typescript
+// ✅ GOOD: Test Result success and failure cases
+describe("UserService.validateEmail", () => {
+  it("should return Success for valid email", () => {
+    const result = UserService.validateEmail("user@example.com");
+    expect(Result.isSuccess(result)).toBe(true);
+    expect(Result.unwrap(result)).toEqual(validEmail);
+  });
+
+  it("should return Error for invalid email", () => {
+    const result = UserService.validateEmail("invalid");
+    expect(Result.isFailure(result)).toBe(true);
+    expect(Result.unwrapError(result)).toEqual(expectedError);
+  });
 });
 ```
 
-## Frontend
+### Expected Workflow with Claude
 
-Use HTML imports with `Bun.serve()`. Don't use `vite`. HTML imports fully support React, CSS, Tailwind.
+When implementing a new feature:
 
-Server:
+1. **You (user) specify**: "Write tests for [feature description]"
+2. **Claude writes**: Failing tests based on requirements
+3. **You verify**: Tests are failing for the right reasons
+4. **You instruct**: "Implement the minimum to make these tests pass"
+5. **Claude implements**: Minimal working code
+6. **You review**: Tests pass, code is clean
+7. **Iterate**: Add more test cases, refactor as needed
 
-```ts#index.ts
-import index from "./index.html"
+### Commands
 
-Bun.serve({
-  routes: {
-    "/": index,
-    "/api/users/:id": {
-      GET: (req) => {
-        return new Response(JSON.stringify({ id: req.params.id }));
-      },
-    },
-  },
-  // optional websocket support
-  websocket: {
-    open: (ws) => {
-      ws.send("Hello, world!");
-    },
-    message: (ws, message) => {
-      ws.send(message);
-    },
-    close: (ws) => {
-      // handle close
-    }
-  },
-  development: {
-    hmr: true,
-    console: true,
-  }
-})
-```
+- `bun test` - Run all tests
+- `bun test --watch` - Run tests in watch mode
+- `bun test <file>` - Run specific test file
 
-HTML files can import .tsx, .jsx or .js files directly and Bun's bundler will transpile & bundle automatically. `<link>` tags can point to stylesheets and Bun's CSS bundler will bundle.
+## Development Commands
 
-```html#index.html
-<html>
-  <body>
-    <h1>Hello, world!</h1>
-    <script type="module" src="./frontend.tsx"></script>
-  </body>
-</html>
-```
+- `bun dev` - Start development server with HMR
+- `bun run build` - Type check and build for production
+- `bun run lint` - Run Biome linter (check only)
+- `bun run lint:fix` - Run Biome linter and auto-fix issues
+- `bun run lint:fix:unsafe` - Run Biome linter with unsafe auto-fixes
+- `bun run preview` - Preview production build
 
-With the following `frontend.tsx`:
+## Code Quality & Linting
 
-```tsx#frontend.tsx
-import React from "react";
+The project uses **Biome** (not ESLint) for linting and formatting with strict rules:
 
-// import .css files directly and it works
-import './index.css';
+- **No default exports** (except in specific override files like `vite.config.ts`, `*.stories.tsx`)
+- Enforces explicit type annotations where appropriate
+- Line width: 90 characters
+- Indent: 2 spaces
+- Uses semicolons and double quotes
+- Tailwind CSS parser enabled for CSS files
 
-import { createRoot } from "react-dom/client";
+### Biome Overrides
 
-const root = createRoot(document.body);
+- Config files and Storybook files: default exports allowed
+- `src/components/ui/**/*`: nested component definitions allowed (for shadcn/ui compatibility)
 
-export default function Frontend() {
-  return <h1>Hello, world!</h1>;
-}
+## Architecture & Code Organization
 
-root.render(<Frontend />);
-```
+### Standard Library (`src/libs/std/`)
 
-Then, run index.ts
+The project includes a custom functional programming standard library with three core utilities:
 
-```sh
-bun --hot ./index.ts
-```
+1. **`Result<T, E>`** - Railway-oriented programming for error handling
+   - `Result.succeed(value)` - Create success value
+   - `Result.fail(error)` - Create error value
+   - Methods: `map`, `mapError`, `andThen`, `match`, `unwrap`, `unwrapOr`, etc.
+   - Supports async operations with `mapAsync`, `fromPromise`
+   - Tagged error handling with `catchTag` and `catchTags`
+   - Use this instead of throwing exceptions for expected errors
 
-For more information, read the Bun API docs in `node_modules/bun-types/docs/**.md`.
+2. **`Option<T>`** - Represent optional values (Rust-inspired)
+   - `Option.some(value)` - Create Some value
+   - `Option.none` - Represent absence of value
+   - Methods: `map`, `match`, `unwrap`, `unwrapOr`, `fromNullable`, etc.
+   - Use this instead of `null` or `undefined` for explicit optionality
+
+3. **`pipe` and `pipeAsync`** - Compose functions left-to-right
+   - `pipe(value, fn1, fn2, fn3)` - Sync composition
+   - `pipeAsync(promise, asyncFn1, asyncFn2)` - Async composition
+   - Use for readable data transformation pipelines
+
+### Import Aliases
+
+- `@/*` maps to `src/*` (configured in both tsconfig and vite.config)
+- Always use `@/` imports for internal modules
+
+### UI Components
+
+- Uses **shadcn/ui** components in `src/components/ui/`
+- Tailwind CSS v4 with `@tailwindcss/vite` plugin
+- Component utilities in `src/lib/utils.ts` (cn function for class merging)
+
+## Coding Patterns & Best Practices
+
+### Functional Programming
+
+This codebase heavily uses FP patterns. When adding new code:
+
+1. **Use `Result` for operations that can fail**:
+   ```typescript
+   function parseUser(data: unknown): Result.Result<User, ParseError> {
+     // Use Result.succeed or Result.fail
+   }
+   ```
+
+2. **Use `Option` for nullable values**:
+   ```typescript
+   function findUser(id: string): Option.Option<User> {
+     // Use Option.some or Option.none
+   }
+   ```
+
+3. **Use `pipe` for transformations**:
+   ```typescript
+   const result = pipe(
+     input,
+     validateInput,
+     Result.map(transform),
+     Result.andThen(saveToDb)
+   );
+   ```
+
+### Error Handling
+
+- Use `Result` for recoverable errors (don't throw)
+- Use tagged errors with `_tag` field for discriminated error types
+- Pattern match on results with `Result.match`
+
+### Type Safety
+
+- Avoid `any` types
+- Use type guards with `Result.isSuccess`, `Option.isSome`
+- Leverage TypeScript's discriminated unions
+
+### Components
+
+- Prefer named exports (default exports forbidden by Biome)
+- Use functional components with hooks
+- Keep components focused and composable
+
+## TypeScript Configuration
+
+- Uses project references: `tsconfig.app.json` for app code, `tsconfig.node.json` for build config
+- Strict mode enabled
+- Path mapping: `@/*` → `src/*`
+
+## Build & Bundle
+
+- Vite as build tool (not Bun.build despite existing CLAUDE.md suggestions)
+- Uses SWC for fast React refresh (`@vitejs/plugin-react-swc`)
+- Tailwind CSS v4 with Vite plugin
+
+## When Writing New Code
+
+### Architectural Checklist (Priority Order)
+
+1. **Write tests FIRST** (TDD) - Red → Green → Refactor
+2. **Respect layer boundaries** (DDD/Clean Architecture) - NEVER violate this
+3. **Use dependency inversion** - Always depend on abstractions
+4. **Apply dependency injection** - Never instantiate dependencies in business logic
+5. Follow the FP patterns established in `src/libs/std/`
+6. Use `Result` and `Option` instead of exceptions and nulls
+7. Export named exports, not default exports
+8. Run `bun run lint:fix` before committing
+9. Keep line width under 90 characters
+10. Use the `pipe` utility for readable transformation chains
+
+### Decision Tree for New Code
+
+**Adding a new feature?**
+1. **Write tests first** describing the expected behavior
+2. Define domain entities and business rules (domain layer)
+3. Create use case with port interfaces (application layer)
+4. Implement adapters (infrastructure layer)
+5. Build UI components (presentation layer)
+6. Wire dependencies at composition root
+7. **Verify all tests pass** and refactor if needed
+
+**Need to call an API?**
+- ✅ Write test with mocked API response first
+- ✅ Define a port interface in `application/ports/`
+- ✅ Implement adapter in `infrastructure/http/`
+- ✅ Inject implementation into use case
+- ❌ NEVER call API directly from a component
+
+**Writing business logic?**
+- ✅ Write failing tests first (TDD)
+- ✅ Keep it in `domain/` or `application/use-cases/`
+- ✅ Make it pure and testable
+- ✅ Use `Result` and `Option` for error handling
+- ❌ NEVER put it in React components
+- ❌ NEVER implement before writing tests
