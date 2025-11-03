@@ -34,6 +34,60 @@ Claude Code has access to the Context7 MCP server which provides real-time docum
 **❌ NEVER rely solely on cached knowledge for external libraries**
 **✅ ALWAYS fetch documentation through Context7 MCP**
 
+## ⚡ Feature Implementation System (CRITICAL)
+
+**When the user requests a new feature, follow this parallel execution workflow for maximum efficiency.**
+
+### Priority Rules
+
+1. **IMMEDIATE EXECUTION**: Launch parallel Tasks immediately upon feature requests
+2. **NO UNNECESSARY CLARIFICATION**: Skip asking for implementation details unless absolutely critical to understanding requirements
+3. **PARALLEL BY DEFAULT**: Always use the 7-parallel-Task method for efficiency
+4. **MINIMAL CHANGES**: Make minimal changes to existing patterns and structures
+5. **PRESERVE CONVENTIONS**: Maintain existing naming conventions and file organization
+
+### Parallel Feature Implementation Workflow
+
+When implementing a feature, launch **7 parallel Tasks** to handle different aspects simultaneously:
+
+1. **Task 1 - Components**: Create main component files
+2. **Task 2 - Styles**: Create component styles/CSS
+3. **Task 3 - Tests**: Create test files following TDD principles
+4. **Task 4 - Types**: Create type definitions and interfaces
+5. **Task 5 - Hooks**: Create custom hooks/utilities
+6. **Task 6 - Integration**: Update routing, imports, exports
+7. **Task 7 - Configuration**: Update package.json, documentation, configuration files
+8. **Final Step - Review**: Coordinate integration, run tests, verify build, check for conflicts
+
+### Context Optimization Rules
+
+- Strip out all comments when reading code files for analysis
+- Each task handles ONLY specified files or file types
+- Task 7 combines small config/doc updates to prevent over-splitting
+- Use Context7 MCP for external library documentation
+
+### Implementation Guidelines
+
+**CRITICAL - Preserve Existing Patterns:**
+- Follow the project's established architecture and component patterns
+- Use existing utility functions (from `src/libs/std/`) and avoid duplicating functionality
+- Respect the layer boundaries defined in Clean Architecture
+- Maintain consistency with existing code style and conventions
+
+Example workflow:
+```
+User: "Add a user profile page with edit capabilities"
+Claude: [Launches 7 parallel Tasks immediately]
+- Task 1: Create ProfilePage component
+- Task 2: Create profile.css styles
+- Task 3: Create ProfilePage.test.ts
+- Task 4: Create profile.types.ts
+- Task 5: Create useProfileEdit hook
+- Task 6: Add route to router config
+- Task 7: Update docs and dependencies if needed
+[Then coordinates and validates]
+```
+
 ## 🏛️ Architecture Principles (CRITICAL)
 
 **This project MUST follow Domain-Driven Design (DDD) and Clean Architecture principles at all costs. This is non-negotiable.**
