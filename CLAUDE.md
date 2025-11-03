@@ -373,6 +373,21 @@ This codebase heavily uses FP patterns. When adding new code:
 9. Keep line width under 90 characters
 10. Use the `pipe` utility for readable transformation chains
 
+### Git Workflow
+
+**When the user asks to commit changes, ALWAYS use the `git-commit-strategist` sub-agent.**
+
+- Use the Task tool with `subagent_type: "git-commit-strategist"`
+- The agent will analyze changes and create appropriate atomic commits
+- DO NOT manually create commits - let the agent handle this
+- The agent ensures commits follow Conventional Commits and best practices
+
+Example usage:
+```
+User: "Can you commit these changes?"
+Claude: [Uses Task tool with git-commit-strategist]
+```
+
 ### Decision Tree for New Code
 
 **Adding a new feature?**
