@@ -212,20 +212,17 @@ When implementing a new feature:
 6. **You review**: Tests pass, code is clean
 7. **Iterate**: Add more test cases, refactor as needed
 
-### Commands
-
-- `bun test` - Run all tests
-- `bun test --watch` - Run tests in watch mode
-- `bun test <file>` - Run specific test file
-
 ## Development Commands
 
 - `bun dev` - Start development server with HMR
 - `bun run build` - Type check and build for production
+- `bunx tsc -p tsconfig.app.json --noEmit` - Type check without emitting files (recommended for manual checks)
 - `bun run lint` - Run Biome linter (check only)
 - `bun run lint:fix` - Run Biome linter and auto-fix issues
 - `bun run lint:fix:unsafe` - Run Biome linter with unsafe auto-fixes
 - `bun run preview` - Preview production build
+- `bun test` - Run all tests
+- `bun test --watch` - Run tests in watch mode
 
 ## Code Quality & Linting
 
@@ -242,6 +239,28 @@ The project uses **Biome** (not ESLint) for linting and formatting with strict r
 
 - Config files and Storybook files: default exports allowed
 - `src/components/ui/**/*`: nested component definitions allowed (for shadcn/ui compatibility)
+
+## Code Conventions
+
+### Icon Imports
+
+**All Lucide React icons MUST be imported with the `Icon` suffix.**
+
+```typescript
+// ✅ CORRECT
+import { Building2Icon, HomeIcon, SettingsIcon } from "lucide-react";
+
+// ❌ WRONG
+import { Building2, Home, Settings } from "lucide-react";
+```
+
+This convention ensures consistency and makes it immediately clear that the import is an icon component.
+
+### Package Manager
+
+- Use **Bun** as the package manager and runtime
+- Use `bunx` instead of `npx` for running packages
+- Example: `bunx shadcn@latest add button`
 
 ## Architecture & Code Organization
 
