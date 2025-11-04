@@ -1,14 +1,7 @@
 import { v7 as uuidv7, validate as validateUUID } from "uuid";
-import { z } from "zod";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
-
-/**
- * Error thrown when a crop name is invalid
- */
-export class InvalidCropNameError extends TaggedError("InvalidCropName")<{
-  message: string;
-}> {}
+import type { CropName } from "../value-objects/CropName";
 
 /**
  * Error thrown when a crop ID is invalid (not a valid UUID v7)
@@ -17,17 +10,9 @@ export class InvalidCropIdError extends TaggedError("InvalidCropId")<{
   message: string;
 }> {}
 
-/**
- * Schema for crop validation
- */
-const CropNameSchema = z
-  .string()
-  .min(2, "Crop name must be at least 2 characters")
-  .max(100, "Crop name cannot exceed 100 characters");
-
 export interface CropProps {
   id: string;
-  name: string;
+  name: CropName;
 }
 
 /**
@@ -43,14 +28,14 @@ export interface CropProps {
  */
 export class Crop {
   readonly id: string;
-  private _name: string;
+  private readonly _name: CropName;
 
-  private constructor(id: string, name: string) {
+  private constructor(id: string, name: CropName) {
     this.id = id;
     this._name = name;
   }
 
-  get name(): string {
+  get name(): CropName {
     return this._name;
   }
 
@@ -59,9 +44,7 @@ export class Crop {
    * @param props - The crop properties
    * @returns Result with either the created Crop or an error
    */
-  static create(
-    props: CropProps
-  ): Result.Result<Crop, InvalidCropIdError | InvalidCropNameError> {
+  static create(props: CropProps): Result.Result<Crop, InvalidCropIdError> {
     // Validate ID (must be a valid UUID)
     if (!validateUUID(props.id)) {
       return Result.fail(
@@ -71,17 +54,7 @@ export class Crop {
       );
     }
 
-    // Validate name
-    const nameResult = CropNameSchema.safeParse(props.name);
-    if (!nameResult.success) {
-      return Result.fail(
-        new InvalidCropNameError({
-          message: nameResult.error.issues[0].message,
-        })
-      );
-    }
-
-    return Result.succeed(new Crop(props.id, nameResult.data.trim()));
+    return Result.succeed(new Crop(props.id, props.name));
   }
 
   /**
@@ -89,36 +62,17 @@ export class Crop {
    * @param name - The crop name
    * @returns Result with either the created Crop or an error
    */
-  static createNew(name: string): Result.Result<Crop, InvalidCropNameError> {
-    const result = Crop.create({
-      id: uuidv7(),
-      name,
-    });
-
-    if (Result.isFailure(result)) {
-      // We know it can only be InvalidCropNameError since we generate a valid UUID
-      return result as Result.Result<Crop, InvalidCropNameError>;
-    }
-
-    return result;
+  static createNew(name: CropName): Crop {
+    return new Crop(uuidv7(), name);
   }
 
   /**
    * Renames this crop with validation
    * @param newName - The new name for the crop
-   * @returns Result with either a new Crop instance or an error (immutable)
+   * @returns A new Crop instance with the updated name (immutable)
    */
-  rename(newName: string): Result.Result<Crop, InvalidCropNameError> {
-    const nameResult = CropNameSchema.safeParse(newName);
-    if (!nameResult.success) {
-      return Result.fail(
-        new InvalidCropNameError({
-          message: nameResult.error.issues[0].message,
-        })
-      );
-    }
-
-    return Result.succeed(new Crop(this.id, nameResult.data.trim()));
+  rename(newName: CropName): Crop {
+    return new Crop(this.id, newName);
   }
 
   /**
@@ -133,23 +87,23 @@ export class Crop {
    * Checks if the crop name matches a search query (case-insensitive)
    */
   matchesSearchQuery(query: string): boolean {
-    return this._name.toLowerCase().includes(query.toLowerCase().trim());
+    return this._name.matches(query);
   }
 
   /**
    * Returns a display-friendly representation of the crop
    */
   toDisplayName(): string {
-    return this._name;
+    return this._name.toString();
   }
 
   /**
    * Serializes the crop to a plain object for persistence or API responses
    */
-  toJSON(): CropProps {
+  toJSON(): { id: string; name: string } {
     return {
       id: this.id,
-      name: this._name,
+      name: this._name.getValue(),
     };
   }
 }
