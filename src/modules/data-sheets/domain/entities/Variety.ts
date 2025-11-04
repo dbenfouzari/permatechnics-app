@@ -1,15 +1,8 @@
 import { v7 as uuidv7, validate as validateUUID } from "uuid";
-import { z } from "zod";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
 import type { ProductionUnit } from "../value-objects/ProductionUnit";
-
-/**
- * Error thrown when a variety name is invalid
- */
-export class InvalidVarietyNameError extends TaggedError("InvalidVarietyName")<{
-  message: string;
-}> {}
+import type { VarietyName } from "../value-objects/VarietyName";
 
 /**
  * Error thrown when a variety ID is invalid (not a valid UUID v7)
@@ -25,25 +18,14 @@ export class InvalidVarietyCropIdError extends TaggedError("InvalidVarietyCropId
   message: string;
 }> {}
 
-/**
- * Schema for variety validation
- */
-const VarietyNameSchema = z
-  .string()
-  .min(2, "Variety name must be at least 2 characters")
-  .max(100, "Variety name cannot exceed 100 characters");
-
 export interface VarietyProps {
   id: string;
-  name: string;
+  name: VarietyName;
   cropId: string;
   productionUnit: ProductionUnit;
 }
 
-type VarietyCreationError =
-  | InvalidVarietyIdError
-  | InvalidVarietyNameError
-  | InvalidVarietyCropIdError;
+type VarietyCreationError = InvalidVarietyIdError | InvalidVarietyCropIdError;
 
 /**
  * Variety represents a specific variety of a crop.
@@ -65,13 +47,13 @@ type VarietyCreationError =
  */
 export class Variety {
   readonly id: string;
-  private readonly _name: string;
+  private readonly _name: VarietyName;
   readonly cropId: string;
   private readonly _productionUnit: ProductionUnit;
 
   private constructor(
     id: string,
-    name: string,
+    name: VarietyName,
     cropId: string,
     productionUnit: ProductionUnit
   ) {
@@ -81,7 +63,7 @@ export class Variety {
     this._productionUnit = productionUnit;
   }
 
-  get name(): string {
+  get name(): VarietyName {
     return this._name;
   }
 
@@ -113,18 +95,8 @@ export class Variety {
       );
     }
 
-    // Validate name
-    const nameResult = VarietyNameSchema.safeParse(props.name);
-    if (!nameResult.success) {
-      return Result.fail(
-        new InvalidVarietyNameError({
-          message: nameResult.error.issues[0].message,
-        })
-      );
-    }
-
     return Result.succeed(
-      new Variety(props.id, nameResult.data.trim(), props.cropId, props.productionUnit)
+      new Variety(props.id, props.name, props.cropId, props.productionUnit)
     );
   }
 
@@ -136,13 +108,10 @@ export class Variety {
    * @returns Result with either the created Variety or an error
    */
   static createNew(
-    name: string,
+    name: VarietyName,
     cropId: string,
     productionUnit: ProductionUnit
-  ): Result.Result<
-    Variety,
-    InvalidVarietyIdError | InvalidVarietyNameError | InvalidVarietyCropIdError
-  > {
+  ): Result.Result<Variety, VarietyCreationError> {
     return Variety.create({
       id: uuidv7(),
       name,
@@ -154,21 +123,10 @@ export class Variety {
   /**
    * Renames this variety with validation
    * @param newName - The new name for the variety
-   * @returns Result with either a new Variety instance or an error (immutable)
+   * @returns A new Variety instance with the updated name (immutable)
    */
-  rename(newName: string): Result.Result<Variety, InvalidVarietyNameError> {
-    const nameResult = VarietyNameSchema.safeParse(newName);
-    if (!nameResult.success) {
-      return Result.fail(
-        new InvalidVarietyNameError({
-          message: nameResult.error.issues[0].message,
-        })
-      );
-    }
-
-    return Result.succeed(
-      new Variety(this.id, nameResult.data.trim(), this.cropId, this._productionUnit)
-    );
+  rename(newName: VarietyName): Variety {
+    return new Variety(this.id, newName, this.cropId, this._productionUnit);
   }
 
   /**
@@ -199,7 +157,7 @@ export class Variety {
    * Checks if the variety name matches a search query (case-insensitive)
    */
   matchesSearchQuery(query: string): boolean {
-    return this._name.toLowerCase().includes(query.toLowerCase().trim());
+    return this._name.matches(query);
   }
 
   /**
@@ -213,16 +171,16 @@ export class Variety {
    * Returns a simple display name without unit
    */
   toDisplayName(): string {
-    return this._name;
+    return this._name.toString();
   }
 
   /**
    * Serializes the variety to a plain object for persistence or API responses
    */
-  toJSON(): Omit<VarietyProps, "productionUnit"> & { productionUnit: string } {
+  toJSON(): { id: string; name: string; cropId: string; productionUnit: string } {
     return {
       id: this.id,
-      name: this._name,
+      name: this._name.getValue(),
       cropId: this.cropId,
       productionUnit: this._productionUnit.value,
     };
