@@ -100,11 +100,13 @@ Claude: [Launches 7 parallel Tasks immediately]
    - Separate domain logic from infrastructure concerns
    - Domain entities should be pure and framework-agnostic
 
-2. **Clean Architecture Layers**
+2. **Clean Architecture Layers** (within each bounded context)
    - **Domain Layer** (innermost): Entities, Value Objects, Domain Services
+     - **USE OBJECT-ORIENTED PROGRAMMING (OOP)** - Classes, not pure functions
      - No dependencies on outer layers
      - Pure business logic only
      - Framework-agnostic
+     - Rich domain entities with behavior (NOT anemic data holders)
    - **Application Layer**: Use Cases, Application Services
      - Orchestrates domain logic
      - Defines interfaces (ports) for infrastructure
@@ -147,25 +149,41 @@ Claude: [Launches 7 parallel Tasks immediately]
 
 ### Directory Structure Guidelines
 
+**CRITICAL: Use Bounded Context Organization**
+
+This project follows **bounded context** organization, NOT layered architecture at the root level:
+
 ```
 src/
-├── domain/              # Pure business logic (no framework deps)
-│   ├── entities/        # Domain entities
-│   ├── value-objects/   # Immutable value objects
-│   └── services/        # Domain services
-├── application/         # Use cases & ports
-│   ├── use-cases/       # Application use cases
-│   └── ports/           # Interfaces for infrastructure
-├── infrastructure/      # External dependencies & adapters
-│   ├── http/            # HTTP clients, API adapters
-│   ├── repositories/    # Data persistence implementations
-│   └── services/        # Third-party service integrations
-├── presentation/        # UI layer
-│   ├── components/      # React components
-│   ├── pages/           # Page components
-│   └── hooks/           # React hooks
-└── libs/                # Shared utilities (like std)
+├── modules/                      # Business modules (bounded contexts)
+│   └── {module-name}/            # e.g., data-sheets, invoicing, inventory
+│       ├── domain/               # Domain layer (pure business logic)
+│       │   ├── entities/         # Rich domain entities (OOP classes)
+│       │   ├── value-objects/    # Immutable value objects
+│       │   ├── services/         # Domain services
+│       │   └── errors/           # Domain-specific errors (TaggedError)
+│       ├── application/          # Application layer
+│       │   ├── use-cases/        # Application use cases
+│       │   └── ports/            # Interfaces for infrastructure
+│       ├── infrastructure/       # Infrastructure layer
+│       │   ├── http/             # HTTP clients, API adapters
+│       │   ├── repositories/     # Data persistence implementations
+│       │   └── services/         # Third-party service integrations
+│       └── presentation/         # Presentation layer
+│           ├── components/       # React components
+│           ├── pages/            # Page components
+│           └── hooks/            # React hooks
+├── libs/                         # Shared utilities (std, etc.)
+└── components/                   # Shared UI components (shadcn/ui)
 ```
+
+### Bounded Context Rules
+
+1. **One module per business domain**: Each bounded context is a complete vertical slice
+2. **Avoid cross-module dependencies**: Modules should be as independent as possible
+3. **Shared code goes in libs/**: Utilities like Result, Option, pipe belong in `src/libs/`
+4. **Shared UI in components/**: Generic UI components (shadcn) go in `src/components/ui/`
+5. **Module naming**: Use kebab-case (e.g., `data-sheets`, `order-management`)
 
 ### When Implementing New Features
 
@@ -184,6 +202,9 @@ src/
 ❌ Use cases instantiating their own dependencies
 ❌ Infrastructure code in the application layer
 ❌ Mixing concerns across layers
+❌ Anemic domain entities (just getters/setters with no behavior)
+❌ Throwing exceptions in domain logic (use `Result` instead)
+❌ Hardcoded i18n strings in domain layer (use value only, translate in presentation)
 
 ## 🧪 Test-Driven Development (TDD) - MANDATORY
 
@@ -278,9 +299,11 @@ When implementing a new feature:
 - `bun test` - Run all tests
 - `bun test --watch` - Run tests in watch mode
 
-## Code Quality & Linting
+## 🧹 Code Quality & Linting (CRITICAL)
 
-The project uses **Biome** (not ESLint) for linting and formatting with strict rules:
+The project uses **Biome** (not ESLint) for linting and formatting with strict rules.
+
+### Biome Rules
 
 - **No default exports** (except in specific override files like `vite.config.ts`, `*.stories.tsx`)
 - Enforces explicit type annotations where appropriate
@@ -293,6 +316,29 @@ The project uses **Biome** (not ESLint) for linting and formatting with strict r
 
 - Config files and Storybook files: default exports allowed
 - `src/components/ui/**/*`: nested component definitions allowed (for shadcn/ui compatibility)
+
+### Lint Enforcement Workflow
+
+**CRITICAL: When lint issues need to be fixed, ALWAYS use the `lint-enforcer` sub-agent.**
+
+- **DO NOT manually run `bun run lint:fix`** - let the agent handle this
+- The agent will:
+  1. Run linter diagnostics to identify issues
+  2. Execute `lint:fix` to auto-fix issues
+  3. Report any remaining issues that need manual intervention
+  4. Ensure code meets project quality standards
+
+**Usage:**
+```
+User: "Fix the linting issues"
+Claude: [Uses Task tool with subagent_type: "lint-enforcer"]
+```
+
+**Trigger this agent proactively:**
+- After writing or modifying code
+- After completing a logical chunk of work
+- Before committing changes
+- When you notice code that doesn't meet linting standards
 
 ## Code Conventions
 
@@ -352,11 +398,296 @@ The project includes a custom functional programming standard library with three
 - Tailwind CSS v4 with `@tailwindcss/vite` plugin
 - Component utilities in `src/lib/utils.ts` (cn function for class merging)
 
+## 🎯 Domain Layer Patterns (CRITICAL)
+
+**The domain layer uses Object-Oriented Programming (OOP), while application/infrastructure layers can use functional patterns.**
+
+### Domain Entities - OOP Rules
+
+1. **Use Classes for Entities**: Domain entities MUST be classes with behavior
+2. **Rich Domain Models**: Entities should contain business logic, not just data
+3. **Immutability**: Operations return new instances rather than mutating state
+4. **Result-based Validation**: Never throw exceptions, always return `Result`
+5. **Private Constructors**: Use static factory methods (`create`, `createNew`)
+6. **UUID v7 for IDs**: Use `uuid` package with v7 for entity identifiers
+7. **Zod for Basic Validation**: Use Zod schemas for input validation
+8. **TaggedError for Errors**: Domain errors extend `TaggedError` for type discrimination
+9. **Co-located Errors**: Define errors in the same file as the entity/value object that uses them
+
+### Domain Entity Example
+
+```typescript
+import { v7 as uuidv7, validate as validateUUID } from "uuid";
+import { z } from "zod";
+import { Result } from "@/libs/std/Result";
+import { TaggedError } from "@/libs/std/TaggedError";
+
+// Define domain errors
+export class InvalidUserNameError extends TaggedError("InvalidUserName")<{
+  message: string;
+}> {}
+
+// Define validation schema
+const UserNameSchema = z.string().min(2).max(100);
+
+export interface UserProps {
+  id: string;
+  name: string;
+}
+
+// Rich domain entity with behavior
+export class User {
+  readonly id: string;
+  private readonly _name: string;
+
+  private constructor(id: string, name: string) {
+    this.id = id;
+    this._name = name;
+  }
+
+  get name(): string {
+    return this._name;
+  }
+
+  /**
+   * Creates a User entity with an existing ID
+   */
+  static create(props: UserProps): Result.Result<User, InvalidUserNameError> {
+    if (!validateUUID(props.id)) {
+      return Result.fail(new InvalidUserNameError({
+        message: "User ID must be a valid UUID v7"
+      }));
+    }
+
+    const nameResult = UserNameSchema.safeParse(props.name);
+    if (!nameResult.success) {
+      return Result.fail(new InvalidUserNameError({
+        message: nameResult.error.issues[0].message
+      }));
+    }
+
+    return Result.succeed(new User(props.id, nameResult.data.trim()));
+  }
+
+  /**
+   * Creates a new User entity with a generated UUID v7
+   */
+  static createNew(name: string): Result.Result<User, InvalidUserNameError> {
+    return User.create({ id: uuidv7(), name });
+  }
+
+  /**
+   * Domain behavior: rename user (immutable operation)
+   */
+  rename(newName: string): Result.Result<User, InvalidUserNameError> {
+    const nameResult = UserNameSchema.safeParse(newName);
+    if (!nameResult.success) {
+      return Result.fail(new InvalidUserNameError({
+        message: nameResult.error.issues[0].message
+      }));
+    }
+
+    // Return new instance (immutable)
+    return Result.succeed(new User(this.id, nameResult.data.trim()));
+  }
+
+  /**
+   * Domain behavior: check if matches search query
+   */
+  matchesSearchQuery(query: string): boolean {
+    return this._name.toLowerCase().includes(query.toLowerCase().trim());
+  }
+
+  /**
+   * Domain behavior: entity comparison
+   */
+  isSameAs(other: User): boolean {
+    return this.id === other.id;
+  }
+
+  /**
+   * Serialization for persistence or API
+   */
+  toJSON(): UserProps {
+    return {
+      id: this.id,
+      name: this._name,
+    };
+  }
+
+  /**
+   * Display representation (NO i18n, just data)
+   */
+  toDisplayName(): string {
+    return this._name;
+  }
+}
+```
+
+### Value Objects - OOP Rules
+
+Value objects represent domain concepts that are defined by their attributes, not identity:
+
+```typescript
+import { z } from "zod";
+import { Result } from "@/libs/std/Result";
+import { TaggedError } from "@/libs/std/TaggedError";
+
+export class InvalidEmailError extends TaggedError("InvalidEmail")<{
+  providedValue: string;
+}> {}
+
+const EmailSchema = z.string().email();
+
+export class Email {
+  private readonly _value: string;
+
+  private constructor(value: string) {
+    this._value = value;
+  }
+
+  get value(): string {
+    return this._value;
+  }
+
+  static create(value: string): Result.Result<Email, InvalidEmailError> {
+    const result = EmailSchema.safeParse(value);
+    if (!result.success) {
+      return Result.fail(new InvalidEmailError({ providedValue: value }));
+    }
+    return Result.succeed(new Email(result.data.toLowerCase()));
+  }
+
+  equals(other: Email): boolean {
+    return this._value === other._value;
+  }
+
+  toString(): string {
+    return this._value;
+  }
+}
+```
+
+### Domain Layer Anti-Patterns
+
+❌ **Anemic Entities** - Just getters/setters with no behavior:
+```typescript
+// ❌ BAD: Anemic entity
+class User {
+  constructor(public id: string, public name: string) {}
+
+  setName(name: string) { this.name = name; }
+  getName() { return this.name; }
+}
+```
+
+✅ **Rich Entities** - Business logic and domain behaviors:
+```typescript
+// ✅ GOOD: Rich entity with domain logic
+class User {
+  // ... constructor, factory methods
+
+  rename(newName: string): Result.Result<User, Error> { /* validation + new instance */ }
+  matchesSearchQuery(query: string): boolean { /* search logic */ }
+  isSameAs(other: User): boolean { /* comparison logic */ }
+}
+```
+
+❌ **Throwing Exceptions** - Breaks railway-oriented programming:
+```typescript
+// ❌ BAD: Throwing exceptions
+static create(props: UserProps): User {
+  if (!isValid(props.name)) {
+    throw new Error("Invalid name");
+  }
+  return new User(props);
+}
+```
+
+✅ **Returning Results** - Explicit error handling:
+```typescript
+// ✅ GOOD: Result-based error handling
+static create(props: UserProps): Result.Result<User, InvalidNameError> {
+  if (!isValid(props.name)) {
+    return Result.fail(new InvalidNameError({ message: "..." }));
+  }
+  return Result.succeed(new User(props));
+}
+```
+
+❌ **Hardcoded i18n** - Translation logic in domain:
+```typescript
+// ❌ BAD: Hardcoded French labels
+toLabel(): string {
+  const labels = { kg: "Kilogrammes", bunch: "Bottes" };
+  return labels[this._value];
+}
+```
+
+✅ **Value Only** - Let presentation layer handle translation:
+```typescript
+// ✅ GOOD: Just return the value
+toString(): string {
+  return this._value; // Return "kg", "bunch", etc.
+}
+// Translation happens in presentation layer using i18n library
+```
+
+### Error Organization
+
+**CRITICAL: Domain errors MUST be co-located with their entities/value objects.**
+
+Errors should be defined in the **same file** as the entity or value object that uses them, not in a centralized errors file.
+
+**Structure:**
+```
+src/modules/data-sheets/domain/
+├── entities/
+│   ├── Crop.ts                    # Contains Crop entity + its errors
+│   └── Variety.ts                 # Contains Variety entity + its errors
+└── value-objects/
+    └── ProductionUnit.ts          # Contains ProductionUnit + its error
+```
+
+**Example (Crop.ts):**
+```typescript
+import { TaggedError } from "@/libs/std/TaggedError";
+
+// Errors defined at the top of the file
+export class InvalidCropNameError extends TaggedError("InvalidCropName")<{
+  message: string;
+}> {}
+
+export class InvalidCropIdError extends TaggedError("InvalidCropId")<{
+  message: string;
+}> {}
+
+// Entity follows
+export class Crop {
+  // ... entity implementation
+}
+```
+
+**Benefits of co-located errors:**
+- **High cohesion**: Errors are defined next to the code that uses them
+- **Easy discovery**: No need to search in a separate errors directory
+- **Clear ownership**: Each entity owns its errors
+- **Better scalability**: Modules can grow independently
+
+**Anti-pattern:**
+```typescript
+// ❌ BAD: Centralized errors in separate file
+// src/modules/data-sheets/domain/errors/DomainErrors.ts
+export class InvalidCropNameError extends TaggedError(...) {}
+export class InvalidVarietyNameError extends TaggedError(...) {}
+// All errors mixed together
+```
+
 ## Coding Patterns & Best Practices
 
-### Functional Programming
+### Functional Programming (Application/Infrastructure Layers)
 
-This codebase heavily uses FP patterns. When adding new code:
+Application and infrastructure layers can use FP patterns. When adding new code:
 
 1. **Use `Result` for operations that can fail**:
    ```typescript
@@ -423,11 +754,15 @@ This codebase heavily uses FP patterns. When adding new code:
 5. Follow the FP patterns established in `src/libs/std/`
 6. Use `Result` and `Option` instead of exceptions and nulls
 7. Export named exports, not default exports
-8. Run `bun run lint:fix` before committing
+8. **Use `lint-enforcer` agent** to fix linting issues after code changes
 9. Keep line width under 90 characters
 10. Use the `pipe` utility for readable transformation chains
 
-### Git Workflow
+## 🔄 Workflow Agents (CRITICAL)
+
+**This project uses specialized sub-agents for key workflows. You MUST use these agents instead of manual commands.**
+
+### Git Commit Workflow - `git-commit-strategist`
 
 **When the user asks to commit changes, ALWAYS use the `git-commit-strategist` sub-agent.**
 
@@ -436,22 +771,54 @@ This codebase heavily uses FP patterns. When adding new code:
 - DO NOT manually create commits - let the agent handle this
 - The agent ensures commits follow Conventional Commits and best practices
 
-Example usage:
+**Usage:**
 ```
 User: "Can you commit these changes?"
 Claude: [Uses Task tool with git-commit-strategist]
 ```
 
+### Lint Enforcement Workflow - `lint-enforcer`
+
+**When lint issues need fixing, ALWAYS use the `lint-enforcer` sub-agent.**
+
+- Use the Task tool with `subagent_type: "lint-enforcer"`
+- The agent will run diagnostics and fix linting issues automatically
+- DO NOT manually run `bun run lint:fix` - let the agent handle this
+- Trigger proactively after writing or modifying code
+
+**Usage:**
+```
+User: "Fix the linting issues"
+Claude: [Uses Task tool with lint-enforcer]
+```
+
+**Proactive triggers:**
+- After completing a logical chunk of work
+- Before committing changes
+- When code doesn't meet linting standards
+
 ### Decision Tree for New Code
 
 **Adding a new feature?**
-1. **Write tests first** describing the expected behavior
-2. Define domain entities and business rules (domain layer)
-3. Create use case with port interfaces (application layer)
-4. Implement adapters (infrastructure layer)
-5. Build UI components (presentation layer)
-6. Wire dependencies at composition root
-7. **Verify all tests pass** and refactor if needed
+1. **Create feature branch** following naming convention (e.g., `feature/data-sheets`)
+2. **Identify the bounded context** - Create `src/modules/{module-name}/` if new domain
+3. **Write tests first** describing the expected behavior
+4. **Define domain entities (OOP)** - Rich classes with behavior, use Result for validation
+   - Create entities in `src/modules/{module}/domain/entities/`
+   - Create value objects in `src/modules/{module}/domain/value-objects/`
+   - Create domain errors in `src/modules/{module}/domain/errors/`
+   - Use UUID v7 for entity IDs
+   - Use Zod for validation
+   - Use TaggedError for domain errors
+   - Return Result types (never throw)
+   - Make operations immutable (return new instances)
+   - Avoid i18n in domain (return values, translate in presentation)
+5. **Create use cases** with port interfaces (application layer)
+6. **Implement adapters** (infrastructure layer)
+7. **Build UI components** (presentation layer)
+8. **Wire dependencies** at composition root
+9. **Verify all tests pass** and refactor if needed
+10. **Use git-commit-strategist** to create clean commits
 
 **Need to call an API?**
 - ✅ Write test with mocked API response first
