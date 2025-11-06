@@ -754,9 +754,10 @@ Application and infrastructure layers can use FP patterns. When adding new code:
 5. Follow the FP patterns established in `src/libs/std/`
 6. Use `Result` and `Option` instead of exceptions and nulls
 7. Export named exports, not default exports
-8. **Use `lint-enforcer` agent** to fix linting issues after code changes
-9. Keep line width under 90 characters
-10. Use the `pipe` utility for readable transformation chains
+8. **Use `typescript-type-checker` agent** after EVERY code modification (MANDATORY)
+9. **Use `lint-enforcer` agent** to fix linting issues after code changes
+10. Keep line width under 90 characters
+11. Use the `pipe` utility for readable transformation chains
 
 ## 🔄 Workflow Agents (CRITICAL)
 
@@ -776,6 +777,29 @@ Application and infrastructure layers can use FP patterns. When adding new code:
 User: "Can you commit these changes?"
 Claude: [Uses Task tool with git-commit-strategist]
 ```
+
+### TypeScript Type Checking Workflow - `typescript-type-checker`
+
+**CRITICAL: After EVERY code modification, you MUST use the `typescript-type-checker` sub-agent before presenting results to the user.**
+
+- Use the Task tool with `subagent_type: "typescript-type-checker"`
+- The agent will run TypeScript compilation checks and report any type errors
+- DO NOT manually run `bunx tsc --noEmit` - let the agent handle this
+- This is MANDATORY and must be done proactively after any code change
+
+**Usage:**
+```
+Claude: [After modifying code]
+Claude: [Uses Task tool with typescript-type-checker]
+Claude: [Only then presents final code to user]
+```
+
+**When to trigger (MANDATORY):**
+- After creating new files
+- After modifying existing files
+- After refactoring code
+- Before presenting final implementation to user
+- **NEVER skip this step** - type safety is critical
 
 ### Lint Enforcement Workflow - `lint-enforcer`
 
