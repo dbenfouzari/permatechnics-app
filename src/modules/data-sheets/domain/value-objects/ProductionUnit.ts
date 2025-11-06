@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { pipe } from "@/libs/std/pipe";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
+import { parseWithSchema } from "@/libs/zod";
 
 /**
  * Error thrown when a production unit value is invalid
@@ -54,17 +56,16 @@ export class ProductionUnit {
   static create(
     value: string
   ): Result.Result<ProductionUnit, InvalidProductionUnitError> {
-    const result = ProductionUnitSchema.safeParse(value);
-
-    if (!result.success) {
-      return Result.fail(
-        new InvalidProductionUnitError({
-          providedValue: value,
-        })
-      );
-    }
-
-    return Result.succeed(new ProductionUnit(result.data));
+    return pipe(
+      parseWithSchema(
+        ProductionUnitSchema,
+        value,
+        new InvalidProductionUnitError({ providedValue: value })
+      ),
+      Result.map(
+        (validatedValue: ProductionUnitValue) => new ProductionUnit(validatedValue)
+      )
+    );
   }
 
   /**

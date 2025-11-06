@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { pipe } from "@/libs/std/pipe";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
+import { parseWithSchema } from "@/libs/zod";
 
 /**
  * Error thrown when a crop name is invalid
@@ -54,17 +56,14 @@ export class CropName {
    * @returns Result with either the CropName or an error
    */
   static create(value: string): Result.Result<CropName, InvalidCropNameError> {
-    const result = CropNameSchema.safeParse(value);
-
-    if (!result.success) {
-      return Result.fail(
-        new InvalidCropNameError({
-          message: result.error.issues[0].message,
-        })
-      );
-    }
-
-    return Result.succeed(new CropName(result.data.trim()));
+    return pipe(
+      parseWithSchema(
+        CropNameSchema,
+        value,
+        (message: string) => new InvalidCropNameError({ message })
+      ),
+      Result.map((validatedValue) => new CropName(validatedValue.trim()))
+    );
   }
 
   /**

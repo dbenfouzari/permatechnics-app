@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { pipe } from "@/libs/std/pipe";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
+import { parseWithSchema } from "@/libs/zod";
 
 /**
  * Error thrown when a variety name is invalid
@@ -54,17 +56,14 @@ export class VarietyName {
    * @returns Result with either the VarietyName or an error
    */
   static create(value: string): Result.Result<VarietyName, InvalidVarietyNameError> {
-    const result = VarietyNameSchema.safeParse(value);
-
-    if (!result.success) {
-      return Result.fail(
-        new InvalidVarietyNameError({
-          message: result.error.issues[0].message,
-        })
-      );
-    }
-
-    return Result.succeed(new VarietyName(result.data.trim()));
+    return pipe(
+      parseWithSchema(
+        VarietyNameSchema,
+        value,
+        (message) => new InvalidVarietyNameError({ message })
+      ),
+      Result.map((validatedValue: string) => new VarietyName(validatedValue.trim()))
+    );
   }
 
   /**
