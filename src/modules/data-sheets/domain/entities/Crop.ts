@@ -1,18 +1,23 @@
-import { v7 as uuidv7, validate as validateUUID } from "uuid";
+import { Entity } from "@/libs/domain/Entity";
+import { pipe } from "@/libs/std/pipe";
 import { Result } from "@/libs/std/Result";
 import { TaggedError } from "@/libs/std/TaggedError";
-import type { CropName } from "../value-objects/CropName";
+import { CropId } from "../value-objects/CropId";
+import { CropName } from "../value-objects/CropName";
 
 /**
- * Error thrown when a crop ID is invalid (not a valid UUID v7)
+ * Error thrown when crop creation fails due to invalid properties
  */
-export class InvalidCropIdError extends TaggedError("InvalidCropId")<{
-  message: string;
+export class InvalidCropError extends TaggedError("InvalidCrop")<{
+  cause: unknown;
 }> {}
 
-export interface CropProps {
+/**
+ * Raw properties for creating a Crop entity
+ */
+export interface CreateCropProps {
   id: string;
-  name: CropName;
+  name: string;
 }
 
 /**
@@ -26,12 +31,11 @@ export interface CropProps {
  *
  * Examples: Tomate, Carotte, Salade
  */
-export class Crop {
-  readonly id: string;
+export class Crop extends Entity<CropId> {
   private readonly _name: CropName;
 
-  private constructor(id: string, name: CropName) {
-    this.id = id;
+  private constructor(id: CropId, name: CropName) {
+    super(id);
     this._name = name;
   }
 
@@ -40,51 +44,64 @@ export class Crop {
   }
 
   /**
-   * Creates a new Crop entity with an existing ID
-   * @param props - The crop properties
-   * @returns Result with either the created Crop or an error
+   * Creates a new Crop entity with validation
+   *
+   * Accepts raw string data and validates it before constructing the entity.
+   * This is the ONLY way to create a Crop entity, ensuring all instances are valid.
+   *
+   * @param props - Raw crop properties (strings)
+   * @returns Result with either the Crop or an InvalidCropError
+   *
+   * @example
+   * const result = Crop.create({
+   *   id: "550e8400-e29b-41d4-a716-446655440000",
+   *   name: "Tomate"
+   * });
+   *
+   * if (Result.isSuccess(result)) {
+   *   const crop = Result.unwrap(result);
+   *   console.log(crop.name.value); // "Tomate"
+   * }
    */
-  static create(props: CropProps): Result.Result<Crop, InvalidCropIdError> {
-    // Validate ID (must be a valid UUID)
-    if (!validateUUID(props.id)) {
-      return Result.fail(
-        new InvalidCropIdError({
-          message: "Crop ID must be a valid UUID v7",
-        })
-      );
-    }
-
-    return Result.succeed(new Crop(props.id, props.name));
-  }
-
-  /**
-   * Creates a new Crop entity with a generated UUID v7
-   * @param name - The crop name
-   * @returns Result with either the created Crop or an error
-   */
-  static createNew(name: CropName): Crop {
-    return new Crop(uuidv7(), name);
+  static create(props: CreateCropProps): Result.Result<Crop, InvalidCropError> {
+    return pipe(
+      Result.combine(CropId.create(props.id), CropName.create(props.name)),
+      Result.mapError((cause) => new InvalidCropError({ cause })),
+      Result.map(([id, name]) => new Crop(id, name))
+    );
   }
 
   /**
    * Renames this crop with validation
-   * @param newName - The new name for the crop
-   * @returns A new Crop instance with the updated name (immutable)
+   *
+   * Returns a new Crop instance with the updated name (immutable update pattern).
+   *
+   * @param newName - The new name value object
+   * @returns A new Crop instance with the updated name
+   *
+   * @example
+   * const crop = Result.unwrap(Crop.create({ id: "...", name: "Tomate" }));
+   * const newName = Result.unwrap(CropName.create("Carotte"));
+   * const renamedCrop = crop.rename(newName);
+   *
+   * console.log(crop.name.value);        // "Tomate" (original unchanged)
+   * console.log(renamedCrop.name.value); // "Carotte"
    */
   rename(newName: CropName): Crop {
     return new Crop(this.id, newName);
   }
 
   /**
-   * Checks if this crop represents the same entity as another
-   * Two crops are the same if they share the same ID
-   */
-  isSameAs(other: Crop): boolean {
-    return this.id === other.id;
-  }
-
-  /**
    * Checks if the crop name matches a search query (case-insensitive)
+   *
+   * @param query - The search query string
+   * @returns True if the crop name contains the query
+   *
+   * @example
+   * const crop = Result.unwrap(Crop.create({ id: "...", name: "Tomate" }));
+   * console.log(crop.matchesSearchQuery("tom")); // true
+   * console.log(crop.matchesSearchQuery("TOM")); // true
+   * console.log(crop.matchesSearchQuery("car")); // false
    */
   matchesSearchQuery(query: string): boolean {
     return this._name.matches(query);
@@ -92,6 +109,12 @@ export class Crop {
 
   /**
    * Returns a display-friendly representation of the crop
+   *
+   * @returns The crop name as a string
+   *
+   * @example
+   * const crop = Result.unwrap(Crop.create({ id: "...", name: "Tomate" }));
+   * console.log(crop.toDisplayName()); // "Tomate"
    */
   toDisplayName(): string {
     return this._name.toString();
@@ -99,11 +122,18 @@ export class Crop {
 
   /**
    * Serializes the crop to a plain object for persistence or API responses
+   *
+   * @returns A plain object representation
+   *
+   * @example
+   * const crop = Result.unwrap(Crop.create({ id: "...", name: "Tomate" }));
+   * const json = crop.toJSON();
+   * // { id: "550e8400-...", name: "Tomate" }
    */
   toJSON(): { id: string; name: string } {
     return {
-      id: this.id,
-      name: this._name.getValue(),
+      id: this.id.toString(),
+      name: this._name.value,
     };
   }
 }
