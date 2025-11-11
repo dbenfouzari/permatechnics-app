@@ -9,7 +9,8 @@
     "lint": "bunx --bun biome check",
     "lint:fix": "bun lint --write",
     "lint:fix:unsafe": "bun lint:fix --unsafe",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "bun test"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",
