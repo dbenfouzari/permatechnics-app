@@ -227,6 +227,11 @@ The standard development cycle for this project is:
 - **Red → Green → Refactor**: Always follow this cycle
 - **Write the minimum**: Only implement what's needed to pass the current test
 - **Test behavior, not implementation**: Focus on what the code does, not how
+- **ONE ASSERTION PER TEST (CRITICAL)**: Each `it()` block MUST contain exactly ONE `expect()` call
+  - ✅ GOOD: `it("should return true when variety is custom", () => { expect(variety.isCustom()).toBe(true); })`
+  - ❌ BAD: Multiple expects in one test (creates ambiguity when test fails)
+  - If you need multiple assertions, create separate `it()` blocks with descriptive names
+  - This ensures precise test failure messages and clear test intent
 - **Test at the right layer**:
   - Domain logic → Pure unit tests
   - Use cases → Test with mock ports
